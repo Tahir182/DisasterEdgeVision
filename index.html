@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EdgeGuard — Disaster Detection System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&family=Barlow:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css"/>
+</head>
+<body>
+  <div class="scanline-overlay"></div>
+  <div class="noise-overlay"></div>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo-mark">
+        <span class="logo-icon">⬡</span>
+        <div class="logo-text">
+          <span class="logo-title">EDGE<strong>GUARD</strong></span>
+          <span class="logo-sub">ON-DEVICE DISASTER INTELLIGENCE</span>
+        </div>
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="status-bar">
+        <div class="status-dot" id="systemStatusDot"></div>
+        <span id="systemStatusText">SYSTEM INITIALIZING</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="clock-block">
+        <span id="liveClock">--:--:--</span>
+        <span id="liveDate">--- --, ----</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Alert Banner -->
+  <div class="alert-banner" id="alertBanner" style="display:none">
+    <span class="alert-icon">⚠</span>
+    <span id="alertBannerText">ALERT</span>
+    <button onclick="dismissAlert()">✕ DISMISS</button>
+  </div>
+
+  <!-- Main Layout -->
+  <main class="main-grid">
+
+    <!-- Left Column: Camera + Analysis -->
+    <section class="panel panel-feed">
+      <div class="panel-header">
+        <span class="panel-label">LIVE SENSOR FEED</span>
+        <div class="panel-controls">
+          <button class="ctrl-btn" id="btnCamera" onclick="toggleCamera()">📷 CAMERA</button>
+          <button class="ctrl-btn" id="btnUpload" onclick="document.getElementById('fileInput').click()">📁 UPLOAD</button>
+          <button class="ctrl-btn active" id="btnSimulate" onclick="toggleSimulation()">⚡ SIMULATE</button>
+        </div>
+        <input type="file" id="fileInput" accept="image/*,video/*" style="display:none" onchange="handleFileUpload(event)"/>
+      </div>
+
+      <div class="feed-container">
+        <canvas id="videoCanvas" width="640" height="360"></canvas>
+        <video id="videoElement" autoplay muted playsinline style="display:none"></video>
+        <div class="feed-overlay">
+          <div class="corner tl"></div><div class="corner tr"></div>
+          <div class="corner bl"></div><div class="corner br"></div>
+          <div class="scan-line" id="scanLine"></div>
+        </div>
+        <div class="detection-badge" id="detectionBadge">
+          <span id="detectionLabel">NO THREAT DETECTED</span>
+        </div>
+      </div>
+
+      <!-- Metrics Bar -->
+      <div class="metrics-bar">
+        <div class="metric">
+          <span class="metric-label">INFERENCE</span>
+          <span class="metric-value" id="metricInference">--ms</span>
+          <div class="metric-bar-bg"><div class="metric-bar-fill green" id="barInference" style="width:0%"></div></div>
+        </div>
+        <div class="metric">
+          <span class="metric-label">MODEL SIZE</span>
+          <span class="metric-value" id="metricModel">--MB</span>
+          <div class="metric-bar-bg"><div class="metric-bar-fill blue" id="barModel" style="width:0%"></div></div>
+        </div>
+        <div class="metric">
+          <span class="metric-label">POWER EFF.</span>
+          <span class="metric-value" id="metricPower">--/10</span>
+          <div class="metric-bar-bg"><div class="metric-bar-fill orange" id="barPower" style="width:0%"></div></div>
+        </div>
+        <div class="metric">
+          <span class="metric-label">CONFIDENCE</span>
+          <span class="metric-value" id="metricConf">--%</span>
+          <div class="metric-bar-bg"><div class="metric-bar-fill red" id="barConf" style="width:0%"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Threat Matrix + Log -->
+    <section class="panel panel-center">
+
+      <!-- Threat Matrix -->
+      <div class="sub-panel">
+        <div class="panel-header"><span class="panel-label">THREAT MATRIX</span></div>
+        <div class="threat-grid">
+          <div class="threat-card" id="card-fire" data-type="fire">
+            <div class="threat-icon">🔥</div>
+            <div class="threat-name">FIRE</div>
+            <div class="threat-score" id="score-fire">0%</div>
+            <div class="threat-bar-wrap"><div class="threat-bar" id="tbar-fire"></div></div>
+          </div>
+          <div class="threat-card" id="card-flood" data-type="flood">
+            <div class="threat-icon">🌊</div>
+            <div class="threat-name">FLOOD</div>
+            <div class="threat-score" id="score-flood">0%</div>
+            <div class="threat-bar-wrap"><div class="threat-bar" id="tbar-flood"></div></div>
+          </div>
+          <div class="threat-card" id="card-smoke" data-type="smoke">
+            <div class="threat-icon">💨</div>
+            <div class="threat-name">SMOKE</div>
+            <div class="threat-score" id="score-smoke">0%</div>
+            <div class="threat-bar-wrap"><div class="threat-bar" id="tbar-smoke"></div></div>
+          </div>
+          <div class="threat-card" id="card-clear" data-type="clear">
+            <div class="threat-icon">✅</div>
+            <div class="threat-name">CLEAR</div>
+            <div class="threat-score" id="score-clear">100%</div>
+            <div class="threat-bar-wrap"><div class="threat-bar" id="tbar-clear" style="width:100%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- System Constraints -->
+      <div class="sub-panel">
+        <div class="panel-header"><span class="panel-label">EDGE CONSTRAINTS</span></div>
+        <div class="constraints-grid">
+          <div class="constraint-item">
+            <div class="c-icon">🔒</div>
+            <div class="c-info">
+              <span class="c-name">CLOUD API</span>
+              <span class="c-val enforce">BLOCKED</span>
+            </div>
+            <div class="c-status pass">✓ ENFORCED</div>
+          </div>
+          <div class="constraint-item">
+            <div class="c-icon">💾</div>
+            <div class="c-info">
+              <span class="c-name">MODEL SIZE</span>
+              <span class="c-val" id="constraintModelVal">0MB / 50MB</span>
+            </div>
+            <div class="c-status pass" id="constraintModelStatus">✓ PASS</div>
+          </div>
+          <div class="constraint-item">
+            <div class="c-icon">⚡</div>
+            <div class="c-info">
+              <span class="c-name">LATENCY</span>
+              <span class="c-val" id="constraintLatencyVal">--ms / 100ms</span>
+            </div>
+            <div class="c-status pass" id="constraintLatencyStatus">✓ PASS</div>
+          </div>
+          <div class="constraint-item">
+            <div class="c-icon">🔋</div>
+            <div class="c-info">
+              <span class="c-name">POWER SCORE</span>
+              <span class="c-val" id="constraintPowerVal">--/10</span>
+            </div>
+            <div class="c-status pass" id="constraintPowerStatus">✓ PASS</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alert Log -->
+      <div class="sub-panel flex-grow">
+        <div class="panel-header">
+          <span class="panel-label">ALERT LOG</span>
+          <button class="ctrl-btn small" onclick="clearLog()">CLEAR</button>
+        </div>
+        <div class="alert-log" id="alertLog">
+          <div class="log-entry info">
+            <span class="log-time">--:--:--</span>
+            <span class="log-msg">System ready. Awaiting sensor data...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Model Info + Stats -->
+    <section class="panel panel-right">
+
+      <!-- Model Selector -->
+      <div class="sub-panel">
+        <div class="panel-header"><span class="panel-label">ACTIVE MODEL</span></div>
+        <div class="model-cards">
+          <div class="model-card active" id="model-mobilenet" onclick="selectModel('mobilenet')">
+            <div class="model-name">MobileNet-SSD</div>
+            <div class="model-meta"><span>8.2 MB</span><span>~45ms</span><span>9.1/10 ⚡</span></div>
+            <div class="model-badge">ULTRA-EFFICIENT</div>
+          </div>
+          <div class="model-card" id="model-yolonano" onclick="selectModel('yolonano')">
+            <div class="model-name">YOLOv8-Nano</div>
+            <div class="model-meta"><span>6.4 MB</span><span>~38ms</span><span>9.4/10 ⚡</span></div>
+            <div class="model-badge">FASTEST</div>
+          </div>
+          <div class="model-card" id="model-efficientdet" onclick="selectModel('efficientdet')">
+            <div class="model-name">EfficientDet-D0</div>
+            <div class="model-meta"><span>15.1 MB</span><span>~72ms</span><span>8.7/10 ⚡</span></div>
+            <div class="model-badge">BALANCED</div>
+          </div>
+          <div class="model-card" id="model-squeezenet" onclick="selectModel('squeezenet')">
+            <div class="model-name">SqueezeNet-Fire</div>
+            <div class="model-meta"><span>4.8 MB</span><span>~28ms</span><span>9.7/10 ⚡</span></div>
+            <div class="model-badge">LOWEST POWER</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Power Efficiency Gauge -->
+      <div class="sub-panel">
+        <div class="panel-header"><span class="panel-label">POWER EFFICIENCY</span></div>
+        <div class="gauge-container">
+          <canvas id="powerGauge" width="200" height="120"></canvas>
+          <div class="gauge-value" id="gaugeValue">--</div>
+          <div class="gauge-label">/ 10</div>
+        </div>
+        <div class="power-breakdown">
+          <div class="pb-item"><span>CPU Load</span><span id="pbCPU">--%</span></div>
+          <div class="pb-item"><span>Memory</span><span id="pbMem">-- MB</span></div>
+          <div class="pb-item"><span>Throughput</span><span id="pbFPS">-- FPS</span></div>
+        </div>
+      </div>
+
+      <!-- Session Stats -->
+      <div class="sub-panel">
+        <div class="panel-header"><span class="panel-label">SESSION STATS</span></div>
+        <div class="stat-rows">
+          <div class="stat-row"><span>Total Inferences</span><span id="statInferences">0</span></div>
+          <div class="stat-row"><span>Alerts Triggered</span><span id="statAlerts" class="red">0</span></div>
+          <div class="stat-row"><span>Avg Latency</span><span id="statAvgLatency">--ms</span></div>
+          <div class="stat-row"><span>Latency Violations</span><span id="statViolations" class="red">0</span></div>
+          <div class="stat-row"><span>Model Compliance</span><span id="statCompliance" class="green">100%</span></div>
+          <div class="stat-row"><span>Uptime</span><span id="statUptime">00:00:00</span></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Alert Modal -->
+  <div class="modal-overlay" id="alertModal" style="display:none">
+    <div class="modal-box" id="alertModalBox">
+      <div class="modal-icon" id="modalIcon">🔥</div>
+      <div class="modal-title" id="modalTitle">FIRE DETECTED</div>
+      <div class="modal-body" id="modalBody">High confidence fire signature detected. Immediate action required.</div>
+      <div class="modal-meta">
+        <span id="modalConf">Confidence: --%</span>
+        <span id="modalLatency">Latency: --ms</span>
+        <span id="modalModel">Model: --</span>
+      </div>
+      <button class="modal-btn" onclick="closeModal()">ACKNOWLEDGE</button>
+    </div>
+  </div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/simulation.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
